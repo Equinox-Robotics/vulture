@@ -11,51 +11,77 @@ def get_fiber_mat():
 
     mat = bpy.data.materials.new("fiber_white")
     bsdf = mat.node_tree.nodes["Principled BSDF"]
-    bsdf.inputs["Transmission Weight"].default_value = 1.0
-    bsdf.inputs["Roughness"].default_value = 0.05
+    bsdf.inputs["Transmission Weight"].default_value = random.uniform(0.8, 1.0)
+    bsdf.inputs["Base Color"].default_value = (1.0, 1.0, 1.0, 1.0)
+    bsdf.inputs["Roughness"].default_value = random.uniform(0.5, 0.0)
     bsdf.inputs["IOR"].default_value = 1.5
     return mat
 
 
-def make_fiber(start=(2, 2, 1.1), end=(-2, 2, 1.1), segments=10, thickness=0.0025):
+def make_fiber(start=(2, 5, 1.1), end=(-2, 5, 1.1), segments=20, pin = 2):
     mesh = bpy.data.meshes.new("SubdividedString")
     fiber = bpy.data.objects.new("SubdividedString", mesh)
 
+    # Link to scene first so physics can bake
+    bpy.context.scene.collection.objects.link(fiber)
+
     bm = bmesh.new()
     v1 = bm.verts.new(start)
-    v2 = bm.verts.new(end)  # 5 meters long
+    v2 = bm.verts.new(end)
     edge = bm.edges.new((v1, v2))
 
     bmesh.ops.subdivide_edges(bm, edges=[edge], cuts=segments)
 
-    # Write the bmesh data back to the mesh
     bm.to_mesh(mesh)
     bm.free()
 
-    cloth_mod = fiber.modifiers.new(name="Cloth", type='CLOTH')
-    cloth_settings = cloth_mod.settings
-    cloth_settings.quality = 5
-    cloth_settings.mass = 0.3
-    cloth_settings.tension_stiffness = 15.0
-    cloth_settings.bending_stiffness = 0.5
-
     pin_group = fiber.vertex_groups.new(name="Pin")
-    pin_group.add([0, -1], 1.0, 'REPLACE')
-    cloth_settings.vertex_group_mass = "Pin"
+    last_idx = 1
+    middle_indices = list(range(1, last_idx))
 
+    pin_group.add(middle_indices, 0.0, 'REPLACE')
+    if pin == 1: pin_group.add([0], 1.0, 'REPLACE')
+    elif pin == 2: pin_group.add([0, last_idx], 1.0, 'REPLACE')
+
+    sb_mod = fiber.modifiers.new(name="Softbody", type='SOFT_BODY')
+    sb = sb_mod.settings
+    sb.use_edge_collision = True
+    sb.mass = 0.3
+    sb.use_goal = True
+    sb.vertex_group_goal = "Pin"
+    sb.goal_default = 1.0
+
+    sb.goal_min = 0.0
+    sb.goal_max = 1.0
+    sb.goal_spring = 0.999
+    sb.goal_friction = 10.0
+
+    sb.pull = 0.85
+    sb.push = 0.85
+    sb.bend = 0.05
+    sb.friction = 2.5
+
+    sb_mod.point_cache.frame_start = 1
+    sb_mod.point_cache.frame_end = 250 #amount of frames physics simulated for
+
+    return fiber
+
+def add_fiber_thickness(fiber, thickness=0.0003):
+    #wrap thickness around it
+    mesh = fiber.data
     skin_mod = fiber.modifiers.new(name="Skin", type='SKIN')
     skin_mod.use_smooth_shade = True
-
     for v in mesh.skin_vertices[0].data:
         v.radius = (thickness, thickness)
 
+    # make it look smother
     subsurf_mod = fiber.modifiers.new(name="Subdivision", type='SUBSURF')
     subsurf_mod.levels = 2
     subsurf_mod.render_levels = 2
 
     fiber.data.materials.append(get_fiber_mat())
-
     return fiber
+
 
 def import_glb_grouped_at_point(filepath, target_location):
     existing_objects = set(bpy.data.objects)
@@ -74,6 +100,30 @@ def import_glb_grouped_at_point(filepath, target_location):
         if obj.parent is None:
             obj.parent = root_empty
 
+
+def add_camera():
+    bpy.ops.object.camera_add(location=(random.randint(-40, 40), random.randint(-40, 40), random.randint(1, 4)))
+    camera = bpy.context.active_object
+    bpy.context.scene.camera = camera
+
+    camera.rotation_euler = (math.radians(random.randint(60,90)), 0, 0)
+    camera.data.angle = math.radians(66)
+
+
+def configure_sky(node_sky):
+    node_sky.sky_type = "MULTIPLE_SCATTERING"
+
+    node_sky.sun_disc = True
+    node_sky.sun_size = 0.00951
+    node_sky.sun_intensity = 1.0
+    node_sky.sun_elevation = math.radians(random.randint(8,90))
+    node_sky.sun_rotation = math.radians(random.randint(0,360))
+
+    node_sky.altitude = 100
+    node_sky.air_density = random.uniform(0.5, 3.0)
+    node_sky.aerosol_density = random.uniform(0.5, 3.0)
+    node_sky.ozone_density = random.uniform(0.5, 3.0)
+
 def main() -> None:
     # clear objects
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -88,39 +138,31 @@ def main() -> None:
     nodes = world.node_tree.nodes
     links = world.node_tree.links
 
+    scene = bpy.context.scene
+
     nodes.clear()
 
     node_output = nodes.new(type="ShaderNodeOutputWorld")
-    node_output.location = (400, 0)
-
     node_bg = nodes.new(type="ShaderNodeBackground")
-    node_bg.location = (200, 0)
+
     node_bg.inputs["Strength"].default_value = 1.0
 
     node_sky = nodes.new(type="ShaderNodeTexSky")
-    node_sky.location = (0, 0)
 
-    node_sky.sky_type = "MULTIPLE_SCATTERING"
-
-
-    node_sky.sun_disc = True
-    node_sky.sun_size = 0.00951
-    node_sky.sun_intensity = 1.0
-    node_sky.sun_elevation = math.radians(20)
-    node_sky.sun_rotation = 0.3
-
-    node_sky.altitude = 1.0
-    node_sky.air_density = 1.0
-    node_sky.aerosol_density = 1.0
-    node_sky.ozone_density = 1.0
+    mapping = nodes.new(type='ShaderNodeMapping')
+    mapping.inputs['Location'].default_value[2] = 2.0
 
     links.new(node_sky.outputs["Color"], node_bg.inputs["Color"])
     links.new(node_bg.outputs["Background"], node_output.inputs["Surface"])
 
     # ground plane
-    bpy.ops.mesh.primitive_plane_add(size=200.0, location=(0.0, 0.0, 0.0))
+    bpy.ops.mesh.primitive_plane_add(size=500.0, location=(0.0, 0.0, 0.0))
     plane = bpy.context.active_object
     plane.name = "RectPlane"
+    plane.modifiers.new(name="Collision", type='COLLISION')
+    plane.collision.damping = 0.5
+    plane.collision.thickness_outer = 0.01
+
 
     mat = bpy.data.materials.new(name="RepeatingMat")
     mat.use_nodes = True
@@ -160,7 +202,7 @@ def main() -> None:
     # add objects2
     for x in range(-5,5):
         for y in range(-5,5):
-            if random.random() > 0.2 and not (x == 0 and y == 0):
+            if random.random() > 0.0 and not (x == 0 and y == 0):
                 x_loc = x*10
                 y_loc = y*10
                 import_glb_grouped_at_point(
@@ -174,45 +216,64 @@ def main() -> None:
 
 
     # add cable
-    cable = make_fiber()
-    bpy.context.scene.collection.objects.link(cable)
+    cables = []
+    for x in range(-5, 5):
+        for y in range(-5, 5):
+            for i in range(random.randint(6, 14)):
+                x_loc = x * 10
+                y_loc = y * 10
+                cables.append(make_fiber((x_loc, y_loc, random.randint(0,5)), (x_loc + random.randint(-5,5), y_loc + random.randint(-5,5), random.randint(0,1)*5), pin=random.randint(0,2)))
+                # bpy.ops.mesh.primitive_cube_add(size=1, location=(x, y, 0))
+
+    cables.append(make_fiber(pin = 1))
+    bpy.context.view_layer.update()
+    bpy.ops.ptcache.bake_all(bake=True)
+    scene.frame_set(250)
+
+    for cable in cables:
+        add_fiber_thickness(cable, thickness=0.0003)
 
 
     # Add camera
-    bpy.ops.object.camera_add(location=(0, 0, 100))
+    """bpy.ops.object.camera_add(location=(0, 0, 100))
     camera = bpy.context.active_object
     bpy.context.scene.camera = camera
 
     camera.rotation_euler = (0, 0, 0)
-    camera.data.angle = math.radians(100)
+    camera.data.angle = math.radians(100)"""
 
     bpy.ops.object.camera_add(location=(0, 0, 1.0))
     camera = bpy.context.active_object
     bpy.context.scene.camera = camera
 
-    camera.rotation_euler = (math.radians(95), 0, 0)
-    camera.data.angle = math.radians(65.8)
+    camera.rotation_euler = (math.radians(90), 0, 0)
+    camera.data.angle = math.radians(66)
     #camera.data.clip_end = 40
 
 
     # Configure rendering
-    scene = bpy.context.scene
     scene.render.engine = 'CYCLES'
 
-    scene.render.resolution_percentage = 25
+    scene.render.resolution_percentage = 100
     bpy.context.scene.cycles.transparent_max_bounces = 64
 
-    scene.render.filepath = "scene.png"
+
     scene.render.resolution_x = 4656
     scene.render.resolution_y = 3496
     scene.cycles.samples = 8
     scene.cycles.use_denoising = True
     scene.view_settings.exposure = -3.5
-    glass_mat = bpy.data.materials.get("GlassMaterial")
-    if glass_mat:
-        glass_mat.use_raytrace_refraction = True
+    scene.render.use_simplify = True
+    scene.render.simplify_subdivision_render = 0
+
+    scene.render.filepath = f"output/scene.png"
+    bpy.ops.render.render(write_still=True)
 
     # Render :D
-    bpy.ops.render.render(write_still=True)
+    for x in range(0, 10):
+        add_camera()
+        configure_sky(node_sky)
+        scene.render.filepath = f"output/scene{x}.png"
+        bpy.ops.render.render(write_still=True)
 
 if __name__ == "__main__": main()
