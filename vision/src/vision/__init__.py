@@ -3,6 +3,7 @@ import bpy
 import bmesh
 import random
 import mathutils
+from PIL import Image
 
 
 def get_fiber_mat():
@@ -16,6 +17,18 @@ def get_fiber_mat():
     bsdf.inputs["Roughness"].default_value = random.uniform(0.5, 0.0)
     bsdf.inputs["IOR"].default_value = 1.5
     return mat
+
+def create_shadeless(name, color):
+    mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+
+    nodes = mat.node_tree.nodes
+    nodes.clear()
+    out = nodes.new('ShaderNodeOutputMaterial')
+    emit = nodes.new('ShaderNodeEmission')
+    emit.inputs['Color'].default_value = color
+    mat.node_tree.links.new(emit.outputs['Emission'], out.inputs['Surface'])
+    return mat
+
 
 def get_ground_mat(name = "RepeatingMat", texture_path = "../../assets/grass.jpg", size = 200, tiles_per_meter = 0.2):
     mat = bpy.data.materials.new(name="RepeatingMat")
@@ -52,12 +65,13 @@ def get_ground_mat(name = "RepeatingMat", texture_path = "../../assets/grass.jpg
     return mat
 
 
-def make_fiber(start=(2, 5, 1.1), end=(-2, 5, 1.1), segments=20, pin = 2):
+def make_fiber(start=(2, 5, 1.1), end=(-2, 5, 1.1), segments=20, pin = 2, num = 0):
     mesh = bpy.data.meshes.new("SubdividedString")
     fiber = bpy.data.objects.new("SubdividedString", mesh)
 
     # Link to scene first so physics can bake
     bpy.context.scene.collection.objects.link(fiber)
+    fiber.name = f"Fiber{num}"
 
     bm = bmesh.new()
     v1 = bm.verts.new(start)
@@ -130,10 +144,11 @@ def import_glb_grouped_at_point(filepath, target_location):
             obj.parent = root_empty
 
 
-def add_camera():
+def add_camera(num):
     bpy.ops.object.camera_add(location=(random.randint(-40, 40), random.randint(-40, 40), random.randint(1, 4)))
     camera = bpy.context.active_object
-    bpy.context.scene.camera = camera
+
+    camera.name = str(num)
 
     camera.rotation_euler = (math.radians(random.randint(60,90)), 0, 0)
     camera.data.angle = math.radians(66)
@@ -217,7 +232,6 @@ def main() -> None:
     horizon_plane.collision.damping = 0.5
     horizon_plane.collision.thickness_outer = 0.01
 
-
     plane.data.materials.append(get_ground_mat(name = "ConcreteMat", texture_path = "../../assets/grass.jpg", size = 200, tiles_per_meter = 0.2))
     horizon_plane.data.materials.append(get_ground_mat(name = "GrassMat", texture_path = "../../assets/grass.jpg", size = 500, tiles_per_meter = 0.2))
 
@@ -241,10 +255,15 @@ def main() -> None:
     cables = []
     for x in range(-5, 5):
         for y in range(-5, 5):
-            for i in range(random.randint(3, 7)):
+            for i in range(random.randint(2, 4)):
                 x_loc = x * 10
                 y_loc = y * 10
-                cables.append(make_fiber((x_loc, y_loc, random.randint(0,5)), (x_loc + random.randint(-5,5), y_loc + random.randint(-5,5), random.randint(0,1)*5), pin=random.randint(0,2)))
+                cables.append(make_fiber((x_loc, y_loc, random.randint(0,5)),
+                                         (x_loc + random.randint(-5,5), y_loc + random.randint(-5,5), random.randint(0,1)*5),
+                                         pin=random.randint(0,2),
+                                         num = len(cables)
+                                         )
+                              )
                 # bpy.ops.mesh.primitive_cube_add(size=1, location=(x, y, 0))
 
     cables.append(make_fiber(pin = 1))
@@ -253,7 +272,7 @@ def main() -> None:
     scene.frame_set(250)
 
     for cable in cables:
-        add_fiber_thickness(cable, thickness=0.003)
+        add_fiber_thickness(cable, thickness=0.0003)
 
 
     # Add camera
@@ -276,7 +295,7 @@ def main() -> None:
     # Configure rendering
     scene.render.engine = 'CYCLES'
 
-    scene.render.resolution_percentage = 25
+    scene.render.resolution_percentage = 100
     bpy.context.scene.cycles.transparent_max_bounces = 64
 
 
@@ -285,17 +304,51 @@ def main() -> None:
     scene.cycles.samples = 16
     scene.cycles.use_denoising = True
     scene.view_settings.exposure = -3.5
-    #scene.render.use_simplify = True
-    #scene.render.simplify_subdivision_render = 0
+
 
     scene.render.filepath = f"output/scene.png"
     bpy.ops.render.render(write_still=True)
 
     # Render :D
-    for x in range(0, 10):
-        add_camera()
-        configure_sky(node_sky)
-        scene.render.filepath = f"output/scene{x}.png"
-        bpy.ops.render.render(write_still=True)
+    for x in range(0, 5):
+        add_camera(x)
+
+    for obj in scene.objects:
+        if obj.type == 'CAMERA':
+            configure_sky(node_sky)
+            bpy.context.scene.camera = obj
+            scene.render.filepath = f"output/in{obj.name}.png"
+            bpy.ops.render.render(write_still=True)
+
+    # remove sky
+    world.node_tree.nodes.clear()
+    scene.view_settings.view_transform = "Standard"
+    scene.view_settings.look = "None"
+    scene.view_settings.exposure = 0.0
+    scene.render.image_settings.color_mode = 'BW'
+
+    # white/black
+    true_mat = create_shadeless("TrueMat", (1, 1, 1, 1))
+    false_mat = create_shadeless("FalseMat", (0, 0, 0, 1))
+
+    for obj in scene.objects:
+        if obj.type == 'MESH':
+            mat = true_mat if obj.name.startswith("Fiber") else false_mat
+            obj.data.materials.clear()
+            obj.data.materials.append(mat)
+
+    for obj in scene.objects:
+        if obj.type == 'CAMERA':
+            bpy.context.scene.camera = obj
+            scene.render.filepath = f"output/out{obj.name}.png"
+            bpy.ops.render.render(write_still=True)
+
+            img = Image.open(f"output/out{obj.name}.png").convert("L")
+            img_tf = img.point(lambda p: 255 if p > 10 else 0, mode='1')
+            img_tf.save(f"output/out{obj.name}.png")
+
+
+
+
 
 if __name__ == "__main__": main()

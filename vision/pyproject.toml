@@ -7,6 +7,7 @@ requires-python = ">=3.13"
 dependencies = [
     "bpy>=5.3.0",
     "mathutils>=5.1.0",
+    "pillow>=13.0.0",
 ]
 
 [project.scripts]
