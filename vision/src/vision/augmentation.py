@@ -27,17 +27,17 @@ def _motion_kernel(length, angle):
 # ---------- 10 augmentation functions ----------
 def gaussian_blur(img):
     """1. Light Gaussian blur (slightly out-of-focus camera)."""
-    return cv2.GaussianBlur(img, (5, 5), 0)
+    return cv2.GaussianBlur(img, (3, 3), 0)
 
 
 def motion_blur_horizontal(img):
     """2. Horizontal motion blur (drone moving / yawing sideways)."""
-    return cv2.filter2D(img, -1, _motion_kernel(15, 0))
+    return cv2.filter2D(img, -1, _motion_kernel(8, 0))
 
 
 def motion_blur_diagonal(img):
     """3. Diagonal motion blur at 45 degrees (combined pitch + roll movement)."""
-    return cv2.filter2D(img, -1, _motion_kernel(15, 45))
+    return cv2.filter2D(img, -1, _motion_kernel(8, 45))
 
 
 def brighten(img):
@@ -53,12 +53,6 @@ def darken(img):
 def high_contrast(img):
     """6. Higher contrast."""
     return cv2.convertScaleAbs(img, alpha=1.5, beta=-40)
-
-
-def gamma_correction(img, gamma=0.6):
-    """7. Gamma shift (non-linear lighting change). <1 = brighter shadows."""
-    table = np.array([((i / 255.0) ** gamma) * 255 for i in range(256)], np.uint8)
-    return cv2.LUT(img, table)
 
 
 def gaussian_noise(img, sigma=15):
@@ -85,7 +79,7 @@ def color_shift(img):
 
 AUGMENTATIONS = [
     gaussian_blur, motion_blur_horizontal, motion_blur_diagonal,
-    brighten, darken, high_contrast, gamma_correction,
+    brighten, darken, high_contrast,
     gaussian_noise, haze, color_shift,
 ]
 
