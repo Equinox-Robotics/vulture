@@ -93,7 +93,7 @@ def apply_augmentations(img, layers=1):
 def apply_multiple_augmentations(img, num_variations=10):
     variations = []
     for _ in range(num_variations):
-        layers = random.randint(1, 3)
+        layers = random.randint(1, 2)
         augmented_img = apply_augmentations(img.copy(), layers)
         variations.append(augmented_img)
     return variations

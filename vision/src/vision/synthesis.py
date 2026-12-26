@@ -110,7 +110,7 @@ def make_fiber(start=(2, 5, 1.1), end=(-2, 5, 1.1), segments=20, pin = 2, num = 
     sb.friction = 2.5
 
     sb_mod.point_cache.frame_start = 1
-    sb_mod.point_cache.frame_end = 250 #amount of frames physics simulated for
+    sb_mod.point_cache.frame_end = 100  #amount of frames physics simulated for
 
     return fiber
 
@@ -269,7 +269,7 @@ def render(amount = 5, cable_thickness = 0.0003, resolution_percentage = 100, cy
     cables.append(make_fiber(pin = 1))
     bpy.context.view_layer.update()
     bpy.ops.ptcache.bake_all(bake=True)
-    scene.frame_set(250)
+    scene.frame_set(100)
 
     for cable in cables:
         add_fiber_thickness(cable, thickness=cable_thickness)
@@ -288,10 +288,18 @@ def render(amount = 5, cable_thickness = 0.0003, resolution_percentage = 100, cy
 
     # Configure rendering
     scene.render.engine = 'CYCLES'
+    scene.cycles.device = "GPU"
+
+    prefs = bpy.context.preferences.addons["cycles"].preferences
+    prefs.compute_device_type = "CUDA"
+
+    prefs.refresh_devices()
 
     scene.render.resolution_percentage = resolution_percentage
-    bpy.context.scene.cycles.transparent_max_bounces = 64
-
+    bpy.context.scene.cycles.max_bounces = 32
+    bpy.context.scene.cycles.transparent_max_bounces = 32
+    bpy.context.scene.cycles.transmission_bounces = 6
+    scene.render.use_persistent_data = True 
 
     scene.render.resolution_x = 4656
     scene.render.resolution_y = 3496
@@ -329,6 +337,12 @@ def render(amount = 5, cable_thickness = 0.0003, resolution_percentage = 100, cy
     scene.render.image_settings.color_mode = 'BW'
 
     # white/black
+    scene.cycles.use_denoising = False
+    scene.cycles.use_adaptive_sampling = False
+    scene.cycles.samples = 16            
+    scene.cycles.max_bounces = 8
+    scene.cycles.transparent_max_bounces = 8
+
     true_mat = create_shadeless("TrueMat", (1, 1, 1, 1))
     false_mat = create_shadeless("FalseMat", (0, 0, 0, 1))
 
