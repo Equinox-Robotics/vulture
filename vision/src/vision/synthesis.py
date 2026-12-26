@@ -307,7 +307,7 @@ def render(amount = 5, cable_thickness = 0.0003, resolution_percentage = 100, cy
         camera.rotation_euler = (0, 0, 0)
         camera.data.angle = math.radians(100)
 
-        scene.render.filepath = f"output/scene.png"
+        scene.render.filepath = f"data/scene.png"
         bpy.ops.render.render(write_still=True)
 
     # Render :D
@@ -318,7 +318,7 @@ def render(amount = 5, cable_thickness = 0.0003, resolution_percentage = 100, cy
         if obj.type == 'CAMERA':
             configure_sky(node_sky)
             bpy.context.scene.camera = obj
-            scene.render.filepath = f"output/in{obj.name}.png"
+            scene.render.filepath = f"data/in{obj.name}.png"
             bpy.ops.render.render(write_still=True)
 
     # remove sky
@@ -342,11 +342,11 @@ def render(amount = 5, cable_thickness = 0.0003, resolution_percentage = 100, cy
         if obj.type == 'CAMERA':
             bpy.context.scene.camera = obj
             obj.data.clip_end = 10
-            scene.render.filepath = f"output/out{obj.name}.png"
+            scene.render.filepath = f"data/out{obj.name}.png"
             bpy.ops.render.render(write_still=True)
 
-            img = Image.open(f"output/out{obj.name}.png").convert("L")
+            img = Image.open(f"data/out{obj.name}.png").convert("L")
             img_tf = img.point(lambda p: 255 if p > 10 else 0, mode='1')
-            img_tf.save(f"output/out{obj.name}.png")
+            img_tf.save(f"data/out{obj.name}.png")
 
 
