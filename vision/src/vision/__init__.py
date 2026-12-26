@@ -8,9 +8,11 @@ import time
 
 def main():
     ping = time.perf_counter()
-    num_renderings = 8
+    renderings_per_scene = 8
+    num_scenes = 8
     num_variations = 8
-    #synthesis.render(amount = num_renderings)
+    for s in range(num_scenes):
+        synthesis.render(amount = renderings_per_scene, id_start = s*renderings_per_scene)
     tiler = Tiler(data_shape=(3496, 4656, 3), tile_shape=(1024, 1024, 3), overlap=(200, 116, 0), channel_dimension=2)
     for image_number in range(num_renderings):
         image_input = cv2.imread(f"data/in{image_number}.png")

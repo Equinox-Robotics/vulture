@@ -168,7 +168,7 @@ def configure_sky(node_sky):
     node_sky.aerosol_density = random.uniform(0.5, 3.0)
     node_sky.ozone_density = random.uniform(0.5, 3.0)
 
-def render(amount = 5, cable_thickness = 0.0003, resolution_percentage = 100, cycles = 16, overhead = False):
+def render(amount = 5, cable_thickness = 0.0006, resolution_percentage = 100, cycles = 16, overhead = False, id_start = 0):
     # clear objects
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
@@ -232,8 +232,14 @@ def render(amount = 5, cable_thickness = 0.0003, resolution_percentage = 100, cy
     horizon_plane.collision.damping = 0.5
     horizon_plane.collision.thickness_outer = 0.01
 
-    plane.data.materials.append(get_ground_mat(name = "ConcreteMat", texture_path = "../../assets/grass.jpg", size = 200, tiles_per_meter = 0.2))
-    horizon_plane.data.materials.append(get_ground_mat(name = "GrassMat", texture_path = "../../assets/grass.jpg", size = 500, tiles_per_meter = 0.2))
+    plane.data.materials.append(get_ground_mat(name = "ConcreteMat", texture_path = f"../../assets/{random.choices(
+                        population = ["grass.jpg","concrete.jpg", "asphalt.jpg", "gravel.jpg"],
+                        weights = [40, 10, 10, 10], k=1
+                    )[0]}.jpg", size = 200, tiles_per_meter = 0.1))
+    horizon_plane.data.materials.append(get_ground_mat(name = "GrassMat", texture_path = f"../../assets/{random.choices(
+                        population = ["grass.jpg","concrete.jpg", "asphalt.jpg", "gravel.jpg"],
+                        weights = [40, 10, 10, 10], k=1
+                    )[0]}.jpg", size = 500, tiles_per_meter = 0.1))
 
     # add objects2
     for x in range(-5,5):
@@ -243,8 +249,8 @@ def render(amount = 5, cable_thickness = 0.0003, resolution_percentage = 100, cy
                 y_loc = y*10
                 import_glb_grouped_at_point(
                     "../../assets/" + random.choices(
-                        population = ["grass.glb","dead_tree.glb", "tree2.glb", "abandoned_house.glb", "house.glb"],
-                        weights = [40, 10, 10, 3, 3], k=1
+                        population = ["grass.glb","dead_tree.glb", "tree2.glb", "abandoned_house.glb", "house.glb", "barricade.glb", "fence.glb", "fence2.glb", "rock.glb", "rock2.glb", "tree3.glb", "tree.glb"],
+                        weights = [50, 10, 10, 3, 3, 3, 3, 3, 3, 3, 10, 10], k=1
                     )[0],
                     (x_loc, y_loc, 0)
                 )
@@ -319,7 +325,7 @@ def render(amount = 5, cable_thickness = 0.0003, resolution_percentage = 100, cy
         bpy.ops.render.render(write_still=True)
 
     # Render :D
-    for x in range(0, amount):
+    for x in range(id_start, id_start+amount):
         add_camera(x)
 
     for obj in scene.objects:
