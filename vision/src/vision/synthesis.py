@@ -463,34 +463,34 @@ def render(amount = 5, cable_thickness = 0.0003, resolution_percentage = 100, cy
     scene.render.image_settings.color_mode = 'BW'
 
     # white/black
-    scene.cycles.use_denoising = False
-    scene.cycles.use_adaptive_sampling = False
-    scene.cycles.samples = 16            
-    scene.cycles.max_bounces = 8
-    scene.cycles.transparent_max_bounces = 8
+    scene.render.engine = "BLENDER_WORKBENCH"
+    shading = scene.display.shading
+    shading.light = "FLAT"
+    shading.color_type = "OBJECT"
+    shading.show_shadows = False
+    shading.show_cavity = False
+    shading.show_object_outline = False
+    scene.display.render_aa = "16"  # helps catch very thin cables
+    scene.world.color = (0, 0, 0)  # black background
+    scene.render.dither_intensity = 0.0
 
-    true_mat = create_shadeless("TrueMat", (1, 1, 1, 1))
-    false_mat = create_shadeless("FalseMat", (0, 0, 0, 1))
-
-    for obj in list(scene.objects):  # list() because we delete while looping
-        if obj.type != 'MESH':
+    for obj in list(scene.objects):
+        if obj.type != "MESH":
             continue
         if obj.name.startswith("transparent"):
             bpy.data.objects.remove(obj, do_unlink=True)
-            continue
-        mat = true_mat if obj.name.startswith("Fiber") else false_mat
-        obj.data.materials.clear()
-        obj.data.materials.append(mat)
+        else:
+            obj.color = (1, 1, 1, 1) if obj.name.startswith("Fiber") else (0, 0, 0, 1)
 
     for obj in scene.objects:
-        if obj.type == 'CAMERA':
-            bpy.context.scene.camera = obj
+        if obj.type == "CAMERA":
+            scene.camera = obj
             obj.data.clip_end = 20
-            scene.render.filepath = f"data/raw/out{obj.name}.png"
+            path = f"data/raw/out{obj.name}.png"
+            scene.render.filepath = path
             bpy.ops.render.render(write_still=True)
 
-            img = Image.open(f"data/raw/out{obj.name}.png").convert("L")
-            img_tf = img.point(lambda p: 255 if p > 10 else 0, mode='1')
-            img_tf.save(f"data/raw/out{obj.name}.png")
+            img = Image.open(path).convert("L")
+            img.point(lambda p: 255 if p > 10 else 0, mode="1").save(path)
 
 
