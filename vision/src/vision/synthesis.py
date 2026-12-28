@@ -126,8 +126,8 @@ def add_fiber_thickness(fiber, thickness=0.0003):
     fiber.data.materials.append(get_fiber_mat())
 
     subsurf_mod = fiber.modifiers.new(name="Subdivision", type='SUBSURF')
-    subsurf_mod.levels = 2
-    subsurf_mod.render_levels = 2
+    subsurf_mod.levels = 1
+    subsurf_mod.render_levels = 1
 
     return fiber
 
@@ -328,7 +328,7 @@ def render(amount = 5, cable_thickness = 0.0003, resolution_percentage = 100, cy
     objects = load_glb_templates(["abandoned_house.glb","barricade.glb", "dead_tree.glb", "fence.glb", "fence2.glb", "house.glb", "rock.glb", "rock2.glb", "telephone_pole.glb", "tree.glb", "tree2.glb", "tree3.glb", "grass.glb", "dry_grass.glb"],  asset_root = "../../assets/")
     for x in range(-10,10):
         for y in range(-10,10):
-            if random.random() > 0.25 and not (x == 0 and y == 0):
+            if random.random() > 0.8 and not (x == 0 and y == 0):
                 x_loc = x*5
                 y_loc = y*5
                 place_glb(
@@ -368,11 +368,11 @@ def render(amount = 5, cable_thickness = 0.0003, resolution_percentage = 100, cy
 
     # add cable
     cables = []
-    for x in range(-5, 5):
-        for y in range(-5, 5):
+    for x in range(-10, 10):
+        for y in range(-10, 10):
             for i in range(random.randint(0, 2)):
-                x_loc = x * 10
-                y_loc = y * 10
+                x_loc = x * 5
+                y_loc = y * 5
                 z_min = ground_height(x_loc, y_loc, plane)
                 cables.append(make_fiber((x_loc, y_loc, z_min + random.randint(0,5)),
                                          (x_loc + random.randint(-5,5), y_loc + random.randint(-5,5), z_min + random.randint(0,1)*5),
@@ -387,12 +387,13 @@ def render(amount = 5, cable_thickness = 0.0003, resolution_percentage = 100, cy
         if random.random() > 0.5:
             location = locations[c]
             rotation = rotations[c]
-            cables.append(make_fiber(start = random_point_near_camera(location, rotation, vicinity=10.0, spread_deg=180.0, min_dist=0.0)[0],
-                                     end = random_point_near_camera(location, rotation, vicinity=10.0, spread_deg=180.0, min_dist=0.0)[0],
-                                     pin = random.randint(0,2),
-                                     num = len(cables)
-                                     )
-                          )
+            for x in range(random.randint(0,3)):
+                cables.append(make_fiber(start = random_point_near_camera(location, rotation, vicinity=5.0, spread_deg=180.0, min_dist=0.0)[0],
+                                        end = random_point_near_camera(location, rotation, vicinity=5.0, spread_deg=180.0, min_dist=0.0)[0],
+                                        pin = random.randint(0,2),
+                                        num = len(cables)
+                                        )
+                            )
 
     cables.append(make_fiber(pin = 1))
     bpy.context.view_layer.update()
@@ -427,7 +428,6 @@ def render(amount = 5, cable_thickness = 0.0003, resolution_percentage = 100, cy
     bpy.context.scene.cycles.max_bounces = 32
     bpy.context.scene.cycles.transparent_max_bounces = 32
     bpy.context.scene.cycles.transmission_bounces = 6
-    scene.render.use_persistent_data = True 
 
     scene.render.resolution_x = 4656
     scene.render.resolution_y = 3496
