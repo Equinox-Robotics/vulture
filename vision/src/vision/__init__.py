@@ -41,3 +41,6 @@ def main():
         print(f"Tiled image {n}")
 
     print(time.perf_counter() - ping)
+
+if __name__ == "__main__":
+    main()
