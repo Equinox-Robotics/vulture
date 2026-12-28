@@ -66,35 +66,39 @@ def haze(img, strength=0.35):
     fog = np.full_like(img, 210)
     return cv2.addWeighted(img, 1 - strength, fog, strength, 0)
 
+def jpeg_compression(img, quality=35):
+    """11. Compression artefacts (weak video downlink)."""
+    _, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, quality])
+    return cv2.imdecode(buf, cv2.IMREAD_COLOR)
 
-def color_shift(img):
-    """10. Warm tint + higher saturation (different time of day / camera WB)."""
+def warm_light(img):
+    """12. Warm colour cast (golden hour)."""
+    return _clip(img.astype(np.float32) * np.array([0.8, 1.0, 1.15], np.float32))
+
+
+def cool_light(img):
+    """13. Cool colour cast (overcast / blue hour)."""
+    return _clip(img.astype(np.float32) * np.array([1.15, 1.0, 0.85], np.float32))
+
+
+def desaturate(img, factor=0.4):
+    """14. Washed-out colours (winter / cheap sensor)."""
     hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV).astype(np.float32)
-    hsv[..., 1] *= 1.4                      # saturation up
-    img2 = cv2.cvtColor(_clip(hsv), cv2.COLOR_HSV2BGR).astype(np.float32)
-    img2[..., 2] *= 1.10                    # more red
-    img2[..., 0] *= 0.90                    # less blue
-    return _clip(img2)
+    hsv[..., 1] *= factor
+    return cv2.cvtColor(_clip(hsv), cv2.COLOR_HSV2BGR)
 
 
 AUGMENTATIONS = [
     gaussian_blur, motion_blur_horizontal, motion_blur_diagonal,
     brighten, darken, high_contrast,
-    gaussian_noise, haze, color_shift,
+    gaussian_noise, haze, jpeg_compression, warm_light, cool_light, desaturate
 ]
 
 
-# ---------- main ----------
-def apply_augmentations(img, layers=1):
-    if layers > 0:
-        return apply_augmentations(random.choice(AUGMENTATIONS)(img), layers-1)
-    return img
-
-def apply_multiple_augmentations(img, num_variations=10):
+def apply_multiple_augmentations(img):
     variations = []
-    for _ in range(num_variations):
-        layers = random.randint(1, 2)
-        augmented_img = apply_augmentations(img.copy(), layers)
+    for augmentation in AUGMENTATIONS:
+        augmented_img = augmentation(img)
         variations.append(augmented_img)
     return variations
 

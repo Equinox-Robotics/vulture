@@ -3,3 +3,4 @@ vision/.idea/
 vision/uv.lock
 vision/src/vision/__pycache__
 *.png
+*.zip

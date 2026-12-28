@@ -3,6 +3,7 @@ import bpy
 import bmesh
 import random
 import mathutils
+from mathutils import Vector, Euler
 from PIL import Image
 
 
@@ -123,36 +124,119 @@ def add_fiber_thickness(fiber, thickness=0.0003):
         v.radius = (thickness, thickness)
 
     fiber.data.materials.append(get_fiber_mat())
+
+    subsurf_mod = fiber.modifiers.new(name="Subdivision", type='SUBSURF')
+    subsurf_mod.levels = 2
+    subsurf_mod.render_levels = 2
+
     return fiber
 
 
-def import_glb_grouped_at_point(filepath, target_location):
-    existing_objects = set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=filepath)
-    imported_objects = [obj for obj in bpy.data.objects if obj not in existing_objects]
-
-    # Create an Empty at the target location
-    root_empty = bpy.data.objects.new("GLB_Root", None)
-    root_empty.location = target_location
-    root_empty.rotation_euler = (0, 0, math.radians(random.randint(0,360)))
-
-    bpy.context.collection.objects.link(root_empty)
-
-    # Parent top-level imported objects to the Empty
-    for obj in imported_objects:
-        if obj.parent is None:
-            obj.parent = root_empty
+import bpy
+import math
+import os
+import random
+from mathutils import Vector
 
 
-def add_camera(num):
-    bpy.ops.object.camera_add(location=(random.randint(-40, 40), random.randint(-40, 40), random.randint(1, 4)))
+def load_glb_templates(filepaths, asset_root = "../../assets/"):
+    templates = {}
+    for filepath in filepaths:
+        existing = set(bpy.data.objects)
+        bpy.ops.import_scene.gltf(filepath=asset_root+filepath)
+        imported = [o for o in bpy.data.objects if o not in existing]
+
+        # Take them out of the scene so they aren't rendered or hit by raycasts
+        for obj in imported:
+            for coll in list(obj.users_collection):
+                coll.objects.unlink(obj)
+            obj.use_fake_user = True
+
+        key = os.path.splitext(os.path.basename(filepath))[0]
+        templates[key] = imported
+    return templates
+
+
+def get_ground_z(x, y, ground=None, start_z=100.0):
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    origin = Vector((x, y, start_z))
+    down = Vector((0, 0, -1))
+
+    while True:
+        hit, location, _, _, obj, _ = bpy.context.scene.ray_cast(depsgraph, origin, down)
+        if not hit:
+            return None
+        obj = obj.original
+        if (obj == ground) if ground else not obj.get("placed_glb"):
+            return location.z
+        origin = location + down * 0.001      # pass through and keep going
+
+def ground_height(x, y, ground):
+    z = get_ground_z(x, y, ground)
+    return max(z or 0.0, 0.0)
+
+def place_glb(template, target_xy, name, ground=None):
+    x, y = target_xy
+    z = get_ground_z(x, y, ground)
+    if z is None:
+        z=0
+
+    collection = bpy.context.collection
+    root = bpy.data.objects.new(f"{name}_root", None)
+    root.location = (x, y, z)
+    root.rotation_euler.z = random.uniform(0, 2 * math.pi)
+    root["placed_glb"] = True
+    collection.objects.link(root)
+
+
+    copies = {obj: obj.copy() for obj in template}
+
+    for original, new in copies.items():
+        new.use_fake_user = False
+        new["placed_glb"] = True
+        new.parent = copies.get(original.parent, root)
+        if new.type == "MESH":
+            new.name = name
+
+        collection.objects.link(new)
+
+    return root
+
+
+def add_camera(num, ground):
+    x = random.randint(-40, 40)
+    y= random.randint(-40, 40)
+    z_min = int(ground_height(x, y, ground))
+    location = (x, y, random.randint(z_min, z_min+5))
+    rotation = (math.radians(random.randint(60,90)), 0, math.radians(random.randint(0,360)))
+
+    bpy.ops.object.camera_add(location=location)
     camera = bpy.context.active_object
 
     camera.name = str(num)
 
-    camera.rotation_euler = (math.radians(random.randint(60,90)), 0, 0)
+    camera.rotation_euler = rotation
     camera.data.angle = math.radians(66)
 
+    return location, rotation
+
+def random_point_near_camera(cam_location, cam_rotation, vicinity=10.0,
+                             spread_deg=180.0, min_dist=0.0):
+
+    # the camera's "right" axis gives a heading even when it looks straight down
+    right = Euler(cam_rotation, "XYZ").to_matrix() @ Vector((1, 0, 0))
+    yaw = math.atan2(right.y, right.x)
+
+    angle = yaw + math.radians(random.uniform(-spread_deg / 2, spread_deg / 2))
+    # sqrt spreads points evenly by area instead of bunching them near the camera
+    dist = math.sqrt(random.uniform(min_dist ** 2, vicinity ** 2))
+
+    point = Vector((
+        cam_location[0] - math.sin(angle) * dist,
+        cam_location[1] + math.cos(angle) * dist,
+        cam_location[2],
+    ))
+    return point, yaw
 
 def configure_sky(node_sky):
     node_sky.sky_type = "MULTIPLE_SCATTERING"
@@ -168,7 +252,7 @@ def configure_sky(node_sky):
     node_sky.aerosol_density = random.uniform(0.5, 3.0)
     node_sky.ozone_density = random.uniform(0.5, 3.0)
 
-def render(amount = 5, cable_thickness = 0.0006, resolution_percentage = 100, cycles = 16, overhead = False, id_start = 0):
+def render(amount = 5, cable_thickness = 0.0003, resolution_percentage = 100, cycles = 16, overhead = False, id_start = 0):
     # clear objects
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
@@ -233,44 +317,82 @@ def render(amount = 5, cable_thickness = 0.0006, resolution_percentage = 100, cy
     horizon_plane.collision.thickness_outer = 0.01
 
     plane.data.materials.append(get_ground_mat(name = "ConcreteMat", texture_path = f"../../assets/{random.choices(
-                        population = ["grass.jpg","concrete.jpg", "asphalt.jpg", "gravel.jpg"],
+                        population = ["grass","concrete", "asphalt", "gravel"],
                         weights = [40, 10, 10, 10], k=1
                     )[0]}.jpg", size = 200, tiles_per_meter = 0.1))
     horizon_plane.data.materials.append(get_ground_mat(name = "GrassMat", texture_path = f"../../assets/{random.choices(
-                        population = ["grass.jpg","concrete.jpg", "asphalt.jpg", "gravel.jpg"],
+                        population = ["grass","concrete", "asphalt", "gravel"],
                         weights = [40, 10, 10, 10], k=1
                     )[0]}.jpg", size = 500, tiles_per_meter = 0.1))
 
-    # add objects2
-    for x in range(-5,5):
-        for y in range(-5,5):
-            if random.random() > 0.0 and not (x == 0 and y == 0):
-                x_loc = x*10
-                y_loc = y*10
-                import_glb_grouped_at_point(
-                    "../../assets/" + random.choices(
-                        population = ["grass.glb","dead_tree.glb", "tree2.glb", "abandoned_house.glb", "house.glb", "barricade.glb", "fence.glb", "fence2.glb", "rock.glb", "rock2.glb", "tree3.glb", "tree.glb"],
-                        weights = [50, 10, 10, 3, 3, 3, 3, 3, 3, 3, 10, 10], k=1
-                    )[0],
-                    (x_loc, y_loc, 0)
+    objects = load_glb_templates(["abandoned_house.glb","barricade.glb", "dead_tree.glb", "fence.glb", "fence2.glb", "house.glb", "rock.glb", "rock2.glb", "telephone_pole.glb", "tree.glb", "tree2.glb", "tree3.glb", "grass.glb", "dry_grass.glb"],  asset_root = "../../assets/")
+    for x in range(-10,10):
+        for y in range(-10,10):
+            if random.random() > 0.25 and not (x == 0 and y == 0):
+                x_loc = x*5
+                y_loc = y*5
+                place_glb(
+                    objects[random.choices(
+                        population = ["abandoned_house","barricade", "dead_tree", "fence", "fence2", "house", "rock", "rock2", "telephone_pole", "tree", "tree2", "tree3"],
+                        weights = [2, 2, 2, 2, 2, 2, 3, 3, 3, 4, 4, 4], k=1
+                    )[0]],
+                    (x_loc, y_loc),
+                    name= f"not_transparent",
+                    ground = plane
                 )
+                print(f"Placed object at {x_loc}, {y_loc}")
+    # add objects2
+    for x in range(-10,10):
+        for y in range(-10,10):
+            if random.random() > 0.5 and not (x == 0 and y == 0):
+                x_loc = x*5
+                y_loc = y*5
+                place_glb(
+                    objects[random.choices(
+                        population = ["grass", "dry_grass"],
+                        weights = [5,2], k=1
+                    )[0]],
+                    (x_loc, y_loc),
+                    name = f"transparent",
+                    ground = plane
+                )
+                print(f"Placed object at {x_loc}, {y_loc}")
                 #bpy.ops.mesh.primitive_cube_add(size=1, location=(x, y, 0))
 
+    locations = []
+    rotations = []
+    for x in range(id_start, id_start+amount):
+        location, rotation = add_camera(x, plane)
+        locations.append(location)
+        rotations.append(rotation)
 
     # add cable
     cables = []
     for x in range(-5, 5):
         for y in range(-5, 5):
-            for i in range(random.randint(2, 4)):
+            for i in range(random.randint(0, 2)):
                 x_loc = x * 10
                 y_loc = y * 10
-                cables.append(make_fiber((x_loc, y_loc, random.randint(0,5)),
-                                         (x_loc + random.randint(-5,5), y_loc + random.randint(-5,5), random.randint(0,1)*5),
+                z_min = ground_height(x_loc, y_loc, plane)
+                cables.append(make_fiber((x_loc, y_loc, z_min + random.randint(0,5)),
+                                         (x_loc + random.randint(-5,5), y_loc + random.randint(-5,5), z_min + random.randint(0,1)*5),
                                          pin=random.randint(0,2),
                                          num = len(cables)
                                          )
                               )
                 # bpy.ops.mesh.primitive_cube_add(size=1, location=(x, y, 0))
+                print(f"Placed cable at {x_loc}, {y_loc}")
+
+    for c in range(len(locations)):
+        if random.random() > 0.5:
+            location = locations[c]
+            rotation = rotations[c]
+            cables.append(make_fiber(start = random_point_near_camera(location, rotation, vicinity=10.0, spread_deg=180.0, min_dist=0.0)[0],
+                                     end = random_point_near_camera(location, rotation, vicinity=10.0, spread_deg=180.0, min_dist=0.0)[0],
+                                     pin = random.randint(0,2),
+                                     num = len(cables)
+                                     )
+                          )
 
     cables.append(make_fiber(pin = 1))
     bpy.context.view_layer.update()
@@ -297,7 +419,7 @@ def render(amount = 5, cable_thickness = 0.0006, resolution_percentage = 100, cy
     scene.cycles.device = "GPU"
 
     prefs = bpy.context.preferences.addons["cycles"].preferences
-    prefs.compute_device_type = "CUDA"
+    prefs.compute_device_type = "OPTIX"
 
     prefs.refresh_devices()
 
@@ -325,14 +447,12 @@ def render(amount = 5, cable_thickness = 0.0006, resolution_percentage = 100, cy
         bpy.ops.render.render(write_still=True)
 
     # Render :D
-    for x in range(id_start, id_start+amount):
-        add_camera(x)
 
     for obj in scene.objects:
         if obj.type == 'CAMERA':
             configure_sky(node_sky)
             bpy.context.scene.camera = obj
-            scene.render.filepath = f"data/in{obj.name}.png"
+            scene.render.filepath = f"data/raw/in{obj.name}.png"
             bpy.ops.render.render(write_still=True)
 
     # remove sky
@@ -352,21 +472,25 @@ def render(amount = 5, cable_thickness = 0.0006, resolution_percentage = 100, cy
     true_mat = create_shadeless("TrueMat", (1, 1, 1, 1))
     false_mat = create_shadeless("FalseMat", (0, 0, 0, 1))
 
-    for obj in scene.objects:
-        if obj.type == 'MESH':
-            mat = true_mat if obj.name.startswith("Fiber") else false_mat
-            obj.data.materials.clear()
-            obj.data.materials.append(mat)
+    for obj in list(scene.objects):  # list() because we delete while looping
+        if obj.type != 'MESH':
+            continue
+        if obj.name.startswith("transparent"):
+            bpy.data.objects.remove(obj, do_unlink=True)
+            continue
+        mat = true_mat if obj.name.startswith("Fiber") else false_mat
+        obj.data.materials.clear()
+        obj.data.materials.append(mat)
 
     for obj in scene.objects:
         if obj.type == 'CAMERA':
             bpy.context.scene.camera = obj
-            obj.data.clip_end = 10
-            scene.render.filepath = f"data/out{obj.name}.png"
+            obj.data.clip_end = 20
+            scene.render.filepath = f"data/raw/out{obj.name}.png"
             bpy.ops.render.render(write_still=True)
 
-            img = Image.open(f"data/out{obj.name}.png").convert("L")
+            img = Image.open(f"data/raw/out{obj.name}.png").convert("L")
             img_tf = img.point(lambda p: 255 if p > 10 else 0, mode='1')
-            img_tf.save(f"data/out{obj.name}.png")
+            img_tf.save(f"data/raw/out{obj.name}.png")
 
 
