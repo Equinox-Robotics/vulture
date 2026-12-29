@@ -32,12 +32,12 @@ def gaussian_blur(img):
 
 def motion_blur_horizontal(img):
     """2. Horizontal motion blur (drone moving / yawing sideways)."""
-    return cv2.filter2D(img, -1, _motion_kernel(8, 0))
+    return cv2.filter2D(img, -1, _motion_kernel(4, 0))
 
 
 def motion_blur_diagonal(img):
     """3. Diagonal motion blur at 45 degrees (combined pitch + roll movement)."""
-    return cv2.filter2D(img, -1, _motion_kernel(8, 45))
+    return cv2.filter2D(img, -1, _motion_kernel(4, 45))
 
 
 def brighten(img):
@@ -55,7 +55,7 @@ def high_contrast(img):
     return cv2.convertScaleAbs(img, alpha=1.5, beta=-40)
 
 
-def gaussian_noise(img, sigma=15):
+def gaussian_noise(img, sigma=8):
     """8. Sensor noise (cheap camera / low light)."""
     noise = np.random.normal(0, sigma, img.shape)
     return _clip(img.astype(np.float32) + noise)
@@ -66,7 +66,7 @@ def haze(img, strength=0.35):
     fog = np.full_like(img, 210)
     return cv2.addWeighted(img, 1 - strength, fog, strength, 0)
 
-def jpeg_compression(img, quality=35):
+def jpeg_compression(img, quality=80):
     """11. Compression artefacts (weak video downlink)."""
     _, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, quality])
     return cv2.imdecode(buf, cv2.IMREAD_COLOR)
