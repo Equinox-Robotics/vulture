@@ -3,10 +3,10 @@ import subprocess
 import sys
 import time
 
-RENDERINGS_PER_SCENE = 12
+RENDERINGS_PER_SCENE = 8
 NUM_SCENES = 12
-ID_START = 64
-
+ID_START = 0
+NUM_AUGMENTATIONS = 4
 
 def render_scene(s):
     import synthesis      # imports bpy, so only the child process does this
@@ -35,7 +35,7 @@ def main():
         assert image_input is not None and image_target is not None, f"Missing image {n}"
 
         targets = list(tiler(image_target))
-        for a, augmented in enumerate(augmentation.apply_multiple_augmentations(image_input)):
+        for a, augmented in enumerate(augmentation.apply_multiple_augmentations(image_input, k=NUM_AUGMENTATIONS)):
             for t, tile in tiler(augmented):
                 cv2.imwrite(f"data/input/{n}-{a}-{t}.png", tile)
             for t, tile in targets:

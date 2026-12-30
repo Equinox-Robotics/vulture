@@ -7,7 +7,7 @@ from mathutils import Vector, Euler
 from PIL import Image
 
 
-def get_fiber_mat(max_distance = 20, fade_range = 1):
+def get_fiber_mat(max_distance = 25, fade_range = 1):
     if "fiber_white" in bpy.data.materials:
         return bpy.data.materials["fiber_white"]
 
@@ -349,15 +349,33 @@ def render(amount = 5, cable_thickness = 0.0003, resolution_percentage = 100, cy
     horizon_plane.collision.thickness_outer = 0.01
 
     plane.data.materials.append(get_ground_mat(name = "ConcreteMat", texture_path = f"../../assets/{random.choices(
-                        population = ["grass","concrete", "asphalt", "gravel"],
-                        weights = [40, 10, 10, 10], k=1
+                        population = ["grass","concrete", "asphalt", "gravel", "dirt"],
+                        weights = [40, 10, 10, 10, 10], k=1
                     )[0]}.jpg", size = 200, tiles_per_meter = 0.1))
     horizon_plane.data.materials.append(get_ground_mat(name = "GrassMat", texture_path = f"../../assets/{random.choices(
-                        population = ["grass","concrete", "asphalt", "gravel"],
-                        weights = [40, 10, 10, 10], k=1
+                        population = ["grass","concrete", "asphalt", "gravel", "pond", "dirt"],
+                        weights = [40, 10, 10, 10, 20, 10], k=1
                     )[0]}.jpg", size = 500, tiles_per_meter = 0.1))
 
-    objects = load_glb_templates(["abandoned_house.glb","barricade.glb", "dead_tree.glb", "fence.glb", "fence2.glb", "house.glb", "rock.glb", "rock2.glb", "telephone_pole.glb", "tree.glb", "tree2.glb", "tree3.glb", "grass.glb", "dry_grass.glb"],  asset_root = "../../assets/")
+    objects = load_glb_templates(["abandoned_house.glb",
+                                  "barricade.glb",
+                                  "dead_tree.glb",
+                                  "fence.glb",
+                                  "fence2.glb",
+                                  "house.glb",
+                                  "rock.glb",
+                                  "rock2.glb",
+                                  "telephone_pole.glb",
+                                  "tree.glb",
+                                  "tree2.glb",
+                                  "tree3.glb",
+                                  "grass.glb",
+                                  "dry_grass.glb",
+                                  "barbed_wire.glb",
+                                  "barbed_wire2.glb",
+                                  "brick_wall.glb",
+                                  "lamp_post.glb",
+                                  "car.glb"],  asset_root = "../../assets/")
     for x in range(-10,10):
         for y in range(-10,10):
             if random.random() > 0.8 and not (x == 0 and y == 0):
@@ -365,7 +383,23 @@ def render(amount = 5, cable_thickness = 0.0003, resolution_percentage = 100, cy
                 y_loc = y*5
                 place_glb(
                     objects[random.choices(
-                        population = ["abandoned_house","barricade", "dead_tree", "fence", "fence2", "house", "rock", "rock2", "telephone_pole", "tree", "tree2", "tree3"],
+                        population = ["abandoned_house",
+                                      "barricade",
+                                      "dead_tree",
+                                      "fence",
+                                      "fence2",
+                                      "house",
+                                      "rock",
+                                      "rock2",
+                                      "telephone_pole",
+                                      "tree",
+                                      "tree2",
+                                      "tree3",
+                                      "lamp_post",
+                                      "car",
+                                      "barbed_wire",
+                                      "barbed_wire2",
+                                      "brick_wall"],
                         weights = [2, 2, 2, 2, 2, 2, 3, 3, 3, 4, 4, 4], k=1
                     )[0]],
                     (x_loc, y_loc),

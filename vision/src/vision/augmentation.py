@@ -95,9 +95,9 @@ AUGMENTATIONS = [
 ]
 
 
-def apply_multiple_augmentations(img):
+def apply_multiple_augmentations(img, k=10):
     variations = []
-    for augmentation in AUGMENTATIONS:
+    for augmentation in random.sample(AUGMENTATIONS, k=k):
         augmented_img = augmentation(img)
         variations.append(augmented_img)
     return variations
