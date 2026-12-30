@@ -7,16 +7,52 @@ from mathutils import Vector, Euler
 from PIL import Image
 
 
-def get_fiber_mat():
+def get_fiber_mat(max_distance = 20, fade_range = 1):
     if "fiber_white" in bpy.data.materials:
         return bpy.data.materials["fiber_white"]
 
     mat = bpy.data.materials.new("fiber_white")
-    bsdf = mat.node_tree.nodes["Principled BSDF"]
+    mat.use_nodes = True
+
+    if hasattr(mat, "blend_method"):
+        mat.blend_method = 'HASHED'
+
+    nodes = mat.node_tree.nodes
+    links = mat.node_tree.links
+
+    bsdf = nodes["Principled BSDF"]
+    output = nodes["Material Output"]
+
     bsdf.inputs["Transmission Weight"].default_value = random.uniform(0.8, 1.0)
     bsdf.inputs["Base Color"].default_value = (1.0, 1.0, 1.0, 1.0)
-    bsdf.inputs["Roughness"].default_value = random.uniform(0.5, 0.0)
+    bsdf.inputs["Roughness"].default_value = random.uniform(0.0, 0.5)
     bsdf.inputs["IOR"].default_value = 1.5
+
+    cam_data = nodes.new(type='ShaderNodeCameraData')
+    cam_data.location = (-400, 300)
+
+    map_range = nodes.new(type='ShaderNodeMapRange')
+    map_range.location = (-150, 300)
+    map_range.clamp = True
+    map_range.inputs['From Min'].default_value = max(0.0, max_distance - fade_range)
+    map_range.inputs['From Max'].default_value = max_distance
+    map_range.inputs['To Min'].default_value = 0.0
+    map_range.inputs['To Max'].default_value = 1.0
+
+    transparent = nodes.new(type='ShaderNodeBsdfTransparent')
+    transparent.location = (100, -150)
+
+    mix_shader = nodes.new(type='ShaderNodeMixShader')
+    mix_shader.location = (350, 0)
+    output.location = (550, 0)
+
+    # Link everything together
+    links.new(cam_data.outputs['View Distance'], map_range.inputs['Value'])
+    links.new(map_range.outputs['Result'], mix_shader.inputs['Fac'])
+    links.new(bsdf.outputs['BSDF'], mix_shader.inputs[1])
+    links.new(transparent.outputs['BSDF'], mix_shader.inputs[2])
+    links.new(mix_shader.outputs['Shader'], output.inputs['Surface'])
+
     return mat
 
 def create_shadeless(name, color):
