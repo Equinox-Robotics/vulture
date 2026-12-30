@@ -400,7 +400,7 @@ def render(amount = 5, cable_thickness = 0.0003, resolution_percentage = 100, cy
                                       "barbed_wire",
                                       "barbed_wire2",
                                       "brick_wall"],
-                        weights = [2, 2, 2, 2, 2, 2, 3, 3, 3, 4, 4, 4], k=1
+                        weights = [2, 2, 2, 2, 2, 2, 3, 3, 3, 5, 5, 5, 1, 1, 3, 3, 1], k=1
                     )[0]],
                     (x_loc, y_loc),
                     name= f"not_transparent",
