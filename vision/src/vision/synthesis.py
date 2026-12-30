@@ -12,10 +12,6 @@ def get_fiber_mat(max_distance = 20, fade_range = 1):
         return bpy.data.materials["fiber_white"]
 
     mat = bpy.data.materials.new("fiber_white")
-    mat.use_nodes = True
-
-    if hasattr(mat, "blend_method"):
-        mat.blend_method = 'HASHED'
 
     nodes = mat.node_tree.nodes
     links = mat.node_tree.links
